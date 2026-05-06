@@ -1,0 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background: radial-gradient(circle at top left, #fff7ed 0%, #eff6ff 45%, #f8fafc 100%);
+  color: #0f172a;
+}
+
+#root {
+  min-height: 100vh;
+}

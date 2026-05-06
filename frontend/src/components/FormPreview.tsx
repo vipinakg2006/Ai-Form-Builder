@@ -7,21 +7,23 @@ type FormPreviewProps = {
 
 export function FormPreview({ schema }: FormPreviewProps) {
   return (
-    <div className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="mb-4">
-        <h1 className="text-2xl font-semibold text-slate-900">Form Preview</h1>
-        <p className="mt-1 text-sm text-slate-500">
+    <div className="card shadow-sm w-100 h-100">
+      <div className="card-body d-flex flex-column">
+        <div className="mb-3">
+          <h1 className="h4 mb-1">Form Preview</h1>
+          <p className="text-muted mb-0">
           Fill and submit to see generated JSON in browser console.
-        </p>
-      </div>
+          </p>
+        </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-4">
-        <Form
-          src={schema}
-          onSubmit={(submission) => {
-            console.log('Submitted form data:', submission?.data ?? submission)
-          }}
-        />
+        <div className="border rounded-3 bg-light p-3 form-preview-scroller">
+          <Form
+            src={schema}
+            onSubmit={(submission) => {
+              console.log('Submitted form data:', submission?.data ?? submission)
+            }}
+          />
+        </div>
       </div>
     </div>
   )

@@ -86,12 +86,13 @@ function App() {
   }
 
   return (
-    <main className="h-screen w-full p-4 md:p-6">
-      <div className="mx-auto flex h-full max-w-[1600px] flex-col gap-4 lg:flex-row">
-        <section className="h-[60vh] min-h-[420px] lg:h-full lg:w-[70%]">
+    <main className="min-vh-100 py-3 py-md-4">
+      <div className="container-fluid app-shell">
+        <div className="row g-3 g-md-4 min-vh-100">
+          <section className="col-12 split-left d-flex">
           <FormPreview schema={schema} />
-        </section>
-        <aside className="h-[40vh] min-h-[320px] lg:h-full lg:w-[30%]">
+          </section>
+          <aside className="col-12 split-right d-flex">
           <PromptPanel
             prompt={prompt}
             loading={loading}
@@ -99,7 +100,8 @@ function App() {
             onPromptChange={setPrompt}
             onGenerate={handleGenerateForm}
           />
-        </aside>
+          </aside>
+        </div>
       </div>
     </main>
   )

@@ -1,7 +1,7 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
 
+
+@import 'bootstrap/dist/css/bootstrap.min.css';
+@import 'formiojs/dist/formio.full.min.css';
 
 
 body {
@@ -14,4 +14,26 @@ body {
 
 #root {
   min-height: 100vh;
+}
+
+.app-shell {
+  max-width: 1600px;
+}
+
+.form-preview-scroller {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+@media (min-width: 992px) {
+  .split-left {
+    flex: 0 0 70%;
+    max-width: 70%;
+  }
+
+  .split-right {
+    flex: 0 0 30%;
+    max-width: 30%;
+  }
 }

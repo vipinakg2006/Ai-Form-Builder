@@ -59,7 +59,7 @@ function App() {
       setLoading(true)
       setError(null)
 
-      const response = await fetch('http://localhost:8000/generate-form', {
+      const response = await fetch('http://localhost:8000/api/v1/generate-form', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

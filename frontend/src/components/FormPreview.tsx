@@ -11,9 +11,6 @@ export function FormPreview({ schema }: FormPreviewProps) {
       <div className="card-body d-flex flex-column">
         <div className="mb-3">
           <h1 className="h4 mb-1">Form Preview</h1>
-          <p className="text-muted mb-0">
-          Fill and submit to see generated JSON in browser console.
-          </p>
         </div>
 
         <div className="border rounded-3 bg-light p-3 form-preview-scroller">

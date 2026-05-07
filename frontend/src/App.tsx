@@ -72,9 +72,9 @@ function App() {
       }
 
       const payload = (await response.json()) as GenerateFormResponse
-      if (payload?.schema?.display !== 'form' || !Array.isArray(payload?.schema?.components)) {
-        throw new Error('Backend returned an invalid Form.io schema.')
-      }
+      // if (payload?.schema?.display !== 'form' || !Array.isArray(payload?.schema?.components)) {
+      //   throw new Error('Backend returned an invalid Form.io schema.')
+      // }
 
       setSchema(payload.schema)
     } catch (requestError) {

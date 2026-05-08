@@ -3,8 +3,6 @@ import { FormPreview } from './components/FormPreview'
 import { PromptPanel } from './components/PromptPanel'
 import type { FormioSchema } from './types/form'
 
-// ── Types ──────────────────────────────────────────────────────────────────
-
 type ThemeOption =
   | 'default'
   | 'modern-blue'
@@ -17,29 +15,26 @@ type GenerateFormRequest = {
   theme: ThemeOption
 }
 
-type GenerateFormResponse = {
-  schema: FormioSchema
-}
-
-// ── App ────────────────────────────────────────────────────────────────────
-
 function App() {
   const [prompt, setPrompt] = useState('')
-  const [theme, setTheme] = useState<ThemeOption>('default')
+  const [theme, setTheme] =
+    useState<ThemeOption>('default')
+
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // Start with no schema
-  const [schema, setSchema] = useState<FormioSchema | null>(null)
+  const [schema, setSchema] =
+    useState<FormioSchema | null>(null)
 
-  // Toggle JSON viewer
   const [showJson, setShowJson] = useState(false)
 
   const handleGenerateForm = async () => {
     const trimmedPrompt = prompt.trim()
 
     if (!trimmedPrompt) {
-      setError('Please enter a prompt before generating the form.')
+      setError(
+        'Please enter a prompt before generating the form.',
+      )
       return
     }
 
@@ -64,18 +59,21 @@ function App() {
       )
 
       if (!response.ok) {
-        const payload = await response.json().catch(() => null)
+        const payload = await response
+          .json()
+          .catch(() => null)
 
         const message =
-          payload?.error?.message ??
+          payload?.detail ??
           `Request failed with status ${response.status}`
 
         throw new Error(message)
       }
 
-      const payload = (await response.json()) as GenerateFormResponse
+      const payload =
+        (await response.json()) as FormioSchema
 
-      setSchema(payload.schema)
+      setSchema(payload)
       setShowJson(false)
     } catch (requestError) {
       console.error(requestError)
@@ -83,7 +81,7 @@ function App() {
       setError(
         requestError instanceof Error
           ? requestError.message
-          : 'Failed to generate form. Please try again.',
+          : 'Failed to generate form.',
       )
     } finally {
       setLoading(false)
@@ -93,13 +91,17 @@ function App() {
   const handleDownloadJson = () => {
     if (!schema) return
 
-    const blob = new Blob([JSON.stringify(schema, null, 2)], {
-      type: 'application/json',
-    })
+    const blob = new Blob(
+      [JSON.stringify(schema, null, 2)],
+      {
+        type: 'application/json',
+      },
+    )
 
     const url = URL.createObjectURL(blob)
 
     const link = document.createElement('a')
+
     link.href = url
     link.download = 'generated-form-schema.json'
 
@@ -107,90 +109,123 @@ function App() {
     link.click()
 
     document.body.removeChild(link)
+
     URL.revokeObjectURL(url)
   }
 
   return (
-    <main className="min-vh-100 py-3 py-md-4">
-      <div className="container-fluid app-shell">
-        <div className="row g-3 g-md-4 min-vh-100">
-          {/* LEFT SIDE */}
-          <section className="col-12 split-left d-flex">
-            <div className="w-100 h-100 rounded-4 border bg-white shadow-sm p-4 d-flex flex-column">
-              {!schema ? (
-                <div className="flex-grow-1 d-flex align-items-center justify-content-center text-center">
-                  <div>
-                    <h2 className="fw-bold mb-3">
-                      AI Form Generator
-                    </h2>
+    <main
+      style={{
+        height: '100vh',
+        display: 'flex',
+        overflow: 'hidden',
+        background: '#f8fafc',
+      }}
+    >
+      {/* LEFT SIDE */}
+      <section
+        style={{
+          flex: 1,
+          overflowY: 'auto',
+          padding: '24px',
+        }}
+      >
+        {!schema ? (
+          <div
+            className="d-flex align-items-center justify-content-center h-100 text-center"
+          >
+            <div>
+              <h1 className="fw-bold mb-3">
+                AI Form Generator
+              </h1>
 
-                    <p className="text-muted mb-0">
-                      Generate modern Form.io schemas from prompts.
-                    </p>
-                  </div>
-                </div>
+              <p className="text-muted">
+                Generate beautiful Form.io forms
+                from prompts.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="d-flex flex-column gap-3">
+            {/* TOP BAR */}
+            <div className="d-flex align-items-center justify-content-between">
+              <div>
+                <h4 className="mb-0 fw-semibold">
+                  Generated Form
+                </h4>
+              </div>
+
+              <div className="d-flex gap-2">
+                <button
+                  className="btn btn-outline-secondary btn-sm"
+                  onClick={() =>
+                    setShowJson((prev) => !prev)
+                  }
+                >
+                  {showJson
+                    ? 'Hide JSON'
+                    : 'View JSON'}
+                </button>
+
+                <button
+                  className="btn btn-primary btn-sm"
+                  onClick={handleDownloadJson}
+                >
+                  Download JSON
+                </button>
+              </div>
+            </div>
+
+            {/* CONTENT */}
+            <div
+              className="bg-white border rounded-4 shadow-sm p-4"
+              style={{
+                minHeight: 'calc(100vh - 120px)',
+              }}
+            >
+              {showJson ? (
+                <pre
+                  className="bg-dark text-light rounded-4 p-4"
+                  style={{
+                    fontSize: '0.85rem',
+                    overflowX: 'auto',
+                  }}
+                >
+                  {JSON.stringify(schema, null, 2)}
+                </pre>
               ) : (
-                <>
-                  {/* TOP ACTION BAR */}
-                  <div className="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-                    <h5 className="mb-0 fw-semibold">
-                      Generated Form
-                    </h5>
-
-                    <div className="d-flex gap-2">
-                      <button
-                        className="btn btn-outline-secondary btn-sm"
-                        onClick={() => setShowJson((prev) => !prev)}
-                      >
-                        {showJson ? 'Hide JSON' : 'View JSON'}
-                      </button>
-
-                      <button
-                        className="btn btn-primary btn-sm"
-                        onClick={handleDownloadJson}
-                      >
-                        Download JSON
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* CONTENT */}
-                  <div className="flex-grow-1 overflow-auto">
-                    {showJson ? (
-                      <pre
-                        className="bg-dark text-light rounded-4 p-3 h-100"
-                        style={{
-                          fontSize: '0.85rem',
-                          minHeight: '500px',
-                        }}
-                      >
-                        {JSON.stringify(schema, null, 2)}
-                      </pre>
-                    ) : (
-                      <FormPreview schema={schema} />
-                    )}
-                  </div>
-                </>
+                <FormPreview schema={schema} />
               )}
             </div>
-          </section>
+          </div>
+        )}
+      </section>
 
-          {/* RIGHT SIDE */}
-          <aside className="col-12 split-right d-flex">
-            <PromptPanel
-              prompt={prompt}
-              loading={loading}
-              error={error}
-              theme={theme}
-              onPromptChange={setPrompt}
-              onThemeChange={(value) =>
-                setTheme(value as ThemeOption)
-              }
-              onGenerate={handleGenerateForm}
-            />
-          </aside>
+      {/* RIGHT SIDE */}
+      <aside
+        style={{
+          width: '420px',
+          borderLeft: '1px solid #e5e7eb',
+          background: '#ffffff',
+          height: '100vh',
+          overflowY: 'auto',
+          flexShrink: 0,
+        }}
+      >
+        <div className="p-3 h-100">
+          <PromptPanel
+            prompt={prompt}
+            loading={loading}
+            error={error}
+            theme={theme}
+            onPromptChange={setPrompt}
+            onThemeChange={(value) =>
+              setTheme(value as ThemeOption)
+            }
+            onGenerate={handleGenerateForm}
+          />
         </div>
-      </div>
+      </aside>
     </main>
   )
 }

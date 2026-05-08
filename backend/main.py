@@ -1,16 +1,21 @@
-from app.config import get_settings
-from app.factory import create_app
+from fastapi import FastAPI
+from app.routes import router
+from fastapi.middleware.cors import CORSMiddleware
 
-settings = get_settings()
-app = create_app(settings)
+app = FastAPI(
+    title="Form.io AI Generator",
+    version="1.0.0"
+)
 
-if __name__ == "__main__":
-    import uvicorn
+# CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
-    uvicorn.run(
-        "main:app",
-        host=settings.host,
-        port=settings.port,
-        reload=settings.environment == "development",
-        log_level="debug" if settings.debug else "info",
-    )
+app.include_router(router)

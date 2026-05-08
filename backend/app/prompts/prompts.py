@@ -83,17 +83,6 @@ For complex workflows:
 * each panel should represent one logical step
 * use progressive workflow structure
 
-Do not manually generate submit buttons.
-Form.io wizard navigation handles:
-
-* Previous
-* Next
-* Submit
-
-BUTTON RULES:
-- Do not manually generate submit buttons by default
-- Form.io renderer already handles form submission controls
-- Only include custom buttons when specifically needed for workflow actions
 
   
 FORM EXPERIENCE GOAL:

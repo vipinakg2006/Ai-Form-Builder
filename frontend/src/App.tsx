@@ -10,6 +10,10 @@ type ThemeOption =
   | 'enterprise-dark'
   | 'soft-green'
 
+type GenerateMode =
+  | 'form'
+  | 'page'
+
 type GenerateFormRequest = {
   prompt: string
   theme: ThemeOption
@@ -17,23 +21,30 @@ type GenerateFormRequest = {
 
 function App() {
   const [prompt, setPrompt] = useState('')
+
   const [theme, setTheme] =
     useState<ThemeOption>('default')
 
+  const [mode, setMode] =
+    useState<GenerateMode>('form')
+
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+
+  const [error, setError] =
+    useState<string | null>(null)
 
   const [schema, setSchema] =
     useState<FormioSchema | null>(null)
 
-  const [showJson, setShowJson] = useState(false)
+  const [showJson, setShowJson] =
+    useState(false)
 
-  const handleGenerateForm = async () => {
+  const handleGenerate = async () => {
     const trimmedPrompt = prompt.trim()
 
     if (!trimmedPrompt) {
       setError(
-        'Please enter a prompt before generating the form.',
+        'Please enter a prompt before generating.',
       )
       return
     }
@@ -47,16 +58,18 @@ function App() {
         theme,
       }
 
-      const response = await fetch(
-        'http://localhost:8000/api/v1/generate-form',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(body),
+      const endpoint =
+        mode === 'form'
+          ? 'http://localhost:8000/api/v1/generate-form'
+          : 'http://localhost:8000/api/v1/generate-page'
+
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
         },
-      )
+        body: JSON.stringify(body),
+      })
 
       if (!response.ok) {
         const payload = await response
@@ -74,6 +87,7 @@ function App() {
         (await response.json()) as FormioSchema
 
       setSchema(payload)
+
       setShowJson(false)
     } catch (requestError) {
       console.error(requestError)
@@ -81,7 +95,7 @@ function App() {
       setError(
         requestError instanceof Error
           ? requestError.message
-          : 'Failed to generate form.',
+          : 'Generation failed.',
       )
     } finally {
       setLoading(false)
@@ -103,9 +117,14 @@ function App() {
     const link = document.createElement('a')
 
     link.href = url
-    link.download = 'generated-form-schema.json'
+
+    link.download =
+      mode === 'form'
+        ? 'generated-form-schema.json'
+        : 'generated-page-schema.json'
 
     document.body.appendChild(link)
+
     link.click()
 
     document.body.removeChild(link)
@@ -131,17 +150,15 @@ function App() {
         }}
       >
         {!schema ? (
-          <div
-            className="d-flex align-items-center justify-content-center h-100 text-center"
-          >
+          <div className="d-flex align-items-center justify-content-center h-100 text-center">
             <div>
               <h1 className="fw-bold mb-3">
-                AI Form Generator
+                AI Form.io Generator
               </h1>
 
               <p className="text-muted">
-                Generate beautiful Form.io forms
-                from prompts.
+                Generate beautiful forms and static
+                pages using AI.
               </p>
             </div>
           </div>
@@ -151,7 +168,9 @@ function App() {
             <div className="d-flex align-items-center justify-content-between">
               <div>
                 <h4 className="mb-0 fw-semibold">
-                  Generated Form
+                  {mode === 'form'
+                    ? 'Generated Form'
+                    : 'Generated Page'}
                 </h4>
               </div>
 
@@ -212,7 +231,44 @@ function App() {
           flexShrink: 0,
         }}
       >
-        <div className="p-3 h-100">
+        <div className="p-3 h-100 d-flex flex-column">
+          {/* MODE SWITCH */}
+          <div className="mb-3">
+            <div className="d-flex gap-2">
+              <label
+                className={`btn btn-sm ${
+                  mode === 'form'
+                    ? 'btn-primary'
+                    : 'btn-outline-primary'
+                }`}
+              >
+                <input
+                  type="radio"
+                  className="d-none"
+                  checked={mode === 'form'}
+                  onChange={() => setMode('form')}
+                />
+                Form
+              </label>
+
+              <label
+                className={`btn btn-sm ${
+                  mode === 'page'
+                    ? 'btn-primary'
+                    : 'btn-outline-primary'
+                }`}
+              >
+                <input
+                  type="radio"
+                  className="d-none"
+                  checked={mode === 'page'}
+                  onChange={() => setMode('page')}
+                />
+                Static Page
+              </label>
+            </div>
+          </div>
+
           <PromptPanel
             prompt={prompt}
             loading={loading}
@@ -222,7 +278,7 @@ function App() {
             onThemeChange={(value) =>
               setTheme(value as ThemeOption)
             }
-            onGenerate={handleGenerateForm}
+            onGenerate={handleGenerate}
           />
         </div>
       </aside>

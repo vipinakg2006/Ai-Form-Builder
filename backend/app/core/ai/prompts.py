@@ -1,11 +1,4 @@
-"""
-Prompt templates for the AI form generator.
-
-Keeping prompts here (rather than inline in the client) makes it easy to:
- - A/B test prompt variants
- - Add few-shot examples without touching business logic
- - Track changes in version control
-"""
+"""Prompt templates for the AI form generator."""
 from __future__ import annotations
 
 
@@ -230,16 +223,56 @@ Required fields must include:
 
 # BUTTON RULES
 
-Every form must include EXACTLY ONE submit button.
+## FOR display = "form"
 
-{
-  "type": "button",
-  "label": "Submit",
-  "key": "submit",
-  "input": true,
-  "action": "submit",
-  "theme": "primary"
-}
+- MUST include EXACTLY ONE submit button
+- MUST be at ROOT level (top-level components array)
+- MUST be the LAST component
+- MUST NOT exist inside panels
+
+VALID:
+components: [
+  { "type": "panel", "components": [...] },
+  {
+    "type": "button",
+    "label": "Submit",
+    "key": "submit",
+    "input": true,
+    "action": "submit",
+    "theme": "primary"
+  }
+]
+
+---
+
+## FOR display = "wizard"
+
+STRICT RULES:
+- DO NOT generate ANY submit button component
+- DO NOT create a "Submit" panel
+- DO NOT add buttons inside panels
+- Form.io automatically renders Submit on the final step
+
+INVALID:
+- submit button inside any panel
+- separate submit panel
+- multiple submit buttons
+
+VALID:
+components: [
+  { "type": "panel", "title": "Step 1", "components": [...] },
+  { "type": "panel", "title": "Step 2", "components": [...] }
+]
+
+(no submit button anywhere)
+
+---
+
+## GLOBAL RULES
+
+- NEVER generate more than one submit button
+- NEVER duplicate "submit" keys
+
 
 # FILE COMPONENT RULES
 
@@ -357,18 +390,16 @@ The generated schema MUST:
 }
 """
 
-
 REFINEMENT_SYSTEM_PROMPT = """\
 You are a Form.io JSON repair specialist.
-You will receive a broken or invalid Form.io JSON schema and a list of validation errors.
-Fix ONLY the reported errors and return the corrected JSON.
-Do NOT include any explanation, markdown fences, or extra text — pure JSON only.
+Fix ONLY the listed errors in the broken schema below. Return pure JSON only — no markdown, no explanation.
 """
 
 
-def build_user_prompt(user_input: str) -> str:
-    return f'Generate a Form.io schema for: "{user_input}"'
 
+def build_user_prompt(user_input: str, theme_css: str = "") -> str:
+    theme_block = f"\n\n## THEME (apply these styles to htmlelement/content inline CSS)\n{theme_css}" if theme_css else ""
+    return f'Generate a Form.io schema for: "{user_input}"{theme_block}'
 
 def build_refinement_prompt(raw_schema: str, errors: list[str]) -> str:
     error_block = "\n".join(f"- {e}" for e in errors)

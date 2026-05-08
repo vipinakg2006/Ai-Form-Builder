@@ -1,11 +1,6 @@
 """
-Validator that converts raw AI-generated dicts into validated FormIOSchema objects.
-
-Design principles
------------------
-1. Never silently swallow unknown data — log warnings and strip it cleanly.
-2. Return structured errors so the caller can decide whether to retry/refine.
-3. Keep validation logic separate from normalisation logic.
+Validates raw (normalised) AI dicts against Pydantic FormIOSchema models.
+Returns structured results — never raises.
 """
 from __future__ import annotations
 
@@ -14,21 +9,22 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from app.core.exceptions import SchemaValidationError
 from app.models.form import FormIOSchema
 
 logger = logging.getLogger(__name__)
+
+SUPPORTED_TYPES = {
+    "textfield", "email", "password", "phoneNumber", "number",
+    "textarea", "checkbox", "select", "radio", "datetime", "day",
+    "time", "file", "signature", "content", "htmlelement", "columns",
+    "fieldset", "container", "panel", "button",
+}
 
 
 class ValidationResult:
     __slots__ = ("schema", "errors", "warnings")
 
-    def __init__(
-        self,
-        schema: FormIOSchema | None,
-        errors: list[str],
-        warnings: list[str],
-    ) -> None:
+    def __init__(self, schema: FormIOSchema | None, errors: list[str], warnings: list[str]) -> None:
         self.schema = schema
         self.errors = errors
         self.warnings = warnings
@@ -38,12 +34,45 @@ class ValidationResult:
         return self.schema is not None and not self.errors
 
 
-def validate_raw_schema(raw: Any) -> ValidationResult:
-    """
-    Attempt to parse *raw* (a dict coming from AI JSON) into a FormIOSchema.
+def _check_components(components: list, path: str, errors: list, warnings: list, seen_keys: set) -> None:
+    """Recursively validate component list."""
+    for i, comp in enumerate(components):
+        if not isinstance(comp, dict):
+            warnings.append(f"{path}[{i}]: not an object — skipped")
+            continue
 
-    Returns a ValidationResult — always. Never raises.
-    """
+        ctype = comp.get("type", "")
+        if ctype not in SUPPORTED_TYPES:
+            warnings.append(f"{path}[{i}]: unsupported type '{ctype}' — skipped")
+            continue
+
+        key = comp.get("key", "")
+        if not key:
+            warnings.append(f"{path}[{i}] (type={ctype}): missing key — skipped")
+            continue
+
+        if key in seen_keys:
+            warnings.append(f"{path}[{i}]: duplicate key '{key}'")
+        else:
+            seen_keys.add(key)
+
+        # Recurse into nested components
+        for nested_key in ("components",):
+            nested = comp.get(nested_key)
+            if isinstance(nested, list):
+                _check_components(nested, f"{path}[{i}].{nested_key}", errors, warnings, seen_keys)
+
+        # Recurse into columns
+        for j, col in enumerate(comp.get("columns", [])):
+            if isinstance(col, dict):
+                _check_components(
+                    col.get("components", []),
+                    f"{path}[{i}].columns[{j}]",
+                    errors, warnings, seen_keys,
+                )
+
+
+def validate_raw_schema(raw: Any) -> ValidationResult:
     errors: list[str] = []
     warnings: list[str] = []
 
@@ -51,57 +80,22 @@ def validate_raw_schema(raw: Any) -> ValidationResult:
         errors.append(f"Expected a JSON object, got {type(raw).__name__}.")
         return ValidationResult(None, errors, warnings)
 
-    # Top-level checks before handing off to Pydantic
     if "components" not in raw:
         errors.append("Missing top-level 'components' array.")
         return ValidationResult(None, errors, warnings)
 
-    if not isinstance(raw.get("components"), list):
+    if not isinstance(raw["components"], list):
         errors.append("'components' must be an array.")
         return ValidationResult(None, errors, warnings)
 
-    # Warn about and strip components with unknown types
-    supported_types = {
-        "textfield", "email", "password", "phoneNumber", "number",
-        "textarea", "checkbox", "select", "radio", "datetime", "day",
-        "time", "file", "signature", "content", "columns", "panel", "button",
-    }
-    clean_components: list[dict] = []
-    seen_keys: set[str] = set()
+    # Pre-Pydantic structural checks (warnings only — Pydantic may still accept)
+    seen: set[str] = set()
+    _check_components(raw["components"], "components", errors, warnings, seen)
 
-    for i, comp in enumerate(raw["components"]):
-        if not isinstance(comp, dict):
-            warnings.append(f"Component at index {i} is not an object — skipped.")
-            continue
-        ctype = comp.get("type", "")
-        if ctype not in supported_types:
-            warnings.append(
-                f"Component at index {i} has unsupported type '{ctype}' — skipped."
-            )
-            continue
-        key = comp.get("key", "")
-        if not key:
-            warnings.append(
-                f"Component at index {i} (type={ctype}) has no key — skipped."
-            )
-            continue
-        if key in seen_keys:
-            # De-duplicate by appending index
-            new_key = f"{key}_{i}"
-            warnings.append(
-                f"Duplicate key '{key}' at index {i} — renamed to '{new_key}'."
-            )
-            comp = {**comp, "key": new_key}
-        seen_keys.add(comp["key"])
-        clean_components.append(comp)
-
-    if not clean_components:
-        errors.append("No valid components found after filtering.")
+    if not raw["components"]:
+        errors.append("No valid components found.")
         return ValidationResult(None, errors, warnings)
 
-    raw = {**raw, "components": clean_components}
-
-    # Hand off to Pydantic
     try:
         schema = FormIOSchema.model_validate(raw)
         return ValidationResult(schema, errors, warnings)
@@ -110,23 +104,3 @@ def validate_raw_schema(raw: Any) -> ValidationResult:
             loc = " → ".join(str(x) for x in err["loc"])
             errors.append(f"{loc}: {err['msg']}")
         return ValidationResult(None, errors, warnings)
-
-
-def strict_validate(raw: Any) -> FormIOSchema:
-    """
-    Like validate_raw_schema but raises SchemaValidationError on any failure.
-    Intended for callers that don't want to deal with ValidationResult.
-    """
-    import json
-    result = validate_raw_schema(raw)
-    if result.warnings:
-        for w in result.warnings:
-            logger.warning("Schema warning: %s", w)
-    if not result.is_valid:
-        raw_str = json.dumps(raw, indent=2) if isinstance(raw, dict) else str(raw)
-        raise SchemaValidationError(
-            f"Schema validation failed: {'; '.join(result.errors)}",
-            raw_output=raw_str,
-        )
-    assert result.schema is not None
-    return result.schema

@@ -1,15 +1,6 @@
 """
 Pre-validation normalisation of raw AI-generated schema dicts.
-
-The normaliser runs *before* Pydantic validation to fix common AI mistakes
-that would otherwise cause hard validation errors:
-
-  - Missing / malformed keys
-  - Wrong casing in component types
-  - select components with flat values array instead of data.values
-  - Missing submit button
-  - Non-camelCase keys
-  - Booleans represented as strings ("true" / "false")
+Fixes known AI output mistakes before Pydantic validation runs.
 """
 from __future__ import annotations
 
@@ -19,11 +10,9 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-# Map common AI mistakes → correct type names
 _TYPE_ALIASES: dict[str, str] = {
     "text": "textfield",
     "text_field": "textfield",
-    "text field": "textfield",
     "phone": "phoneNumber",
     "phone_number": "phoneNumber",
     "phonenumber": "phoneNumber",
@@ -39,11 +28,19 @@ _TYPE_ALIASES: dict[str, str] = {
     "check": "checkbox",
     "check_box": "checkbox",
     "submit": "button",
+    "html": "htmlelement",
+    "html_element": "htmlelement",
+    "html element": "htmlelement",
+    "section": "container",
+    "group": "container",
+    "fieldgroup": "container",
 }
+
+_STRUCTURAL_TYPES = {"content", "columns", "panel", "container", "htmlelement", "fieldset"}
+_LAYOUT_INPUT_FALSE = {"content", "columns", "htmlelement", "fieldset"}
 
 
 def _to_camel_case(s: str) -> str:
-    """Convert snake_case or kebab-case or space-separated string to camelCase."""
     parts = re.split(r"[\s_\-]+", s.strip())
     if not parts:
         return s
@@ -51,10 +48,8 @@ def _to_camel_case(s: str) -> str:
 
 
 def _normalize_key(value: str, fallback: str) -> str:
-    """Return a valid camelCase key or fallback."""
     cleaned = re.sub(r"[^a-zA-Z0-9_\s\-]", "", value).strip()
     cc = _to_camel_case(cleaned)
-    # Ensure starts with a letter
     if not cc or not cc[0].isalpha():
         cc = "field" + cc.capitalize()
     return cc or fallback
@@ -68,165 +63,167 @@ def _coerce_bool(value: Any) -> bool:
     return bool(value)
 
 
-def _normalize_select(comp: dict[str, Any]) -> dict[str, Any]:
-    """
-    AI often puts values at the top level instead of inside data.values.
-    Also handles when data is a plain list.
-    """
+def _normalize_select(comp: dict) -> dict:
     if "values" in comp and "data" not in comp:
-        # Top-level values → move into data
         comp = {**comp, "data": {"values": comp.pop("values")}}
     elif isinstance(comp.get("data"), list):
-        # data is a plain list → wrap it
         comp = {**comp, "data": {"values": comp["data"]}}
     elif not isinstance(comp.get("data"), dict):
         comp = {**comp, "data": {"values": []}}
 
-    # Normalise each select value to {label, value}
-    raw_values = comp["data"].get("values", [])
-    normalized_values: list[dict[str, str]] = []
-    for item in raw_values:
-        if isinstance(item, str):
-            normalized_values.append({"label": item, "value": _to_camel_case(item)})
-        elif isinstance(item, dict):
-            label = str(item.get("label", item.get("name", item.get("text", "")))).strip()
-            value = str(item.get("value", _to_camel_case(label))).strip()
-            normalized_values.append({"label": label, "value": value})
-    comp["data"]["values"] = normalized_values
-    comp.setdefault("dataSrc", "values")
-    return comp
-
-
-def _normalize_radio(comp: dict[str, Any]) -> dict[str, Any]:
-    """Ensure radio.values is a proper list of {label, value}."""
-    raw = comp.get("values", [])
-    if not isinstance(raw, list):
-        raw = []
-    normalized: list[dict[str, str]] = []
+    raw = comp["data"].get("values", [])
+    normalized: list[dict] = []
     for item in raw:
         if isinstance(item, str):
             normalized.append({"label": item, "value": _to_camel_case(item)})
         elif isinstance(item, dict):
-            label = str(item.get("label", item.get("name", ""))).strip()
-            value = str(item.get("value", _to_camel_case(label))).strip()
-            normalized.append({"label": label, "value": value})
-    comp = {**comp, "values": normalized}
+            lbl = str(item.get("label", item.get("name", item.get("text", "")))).strip()
+            val = str(item.get("value", _to_camel_case(lbl))).strip()
+            normalized.append({"label": lbl, "value": val})
+    comp["data"]["values"] = normalized
+    comp.setdefault("dataSrc", "values")
     return comp
 
 
-def _normalize_component(comp: Any, index: int) -> dict[str, Any] | None:
-    """Normalise a single component dict. Returns None to signal 'drop this'."""
+def _normalize_radio(comp: dict) -> dict:
+    raw = comp.get("values", [])
+    if not isinstance(raw, list):
+        raw = []
+    normalized: list[dict] = []
+    for item in raw:
+        if isinstance(item, str):
+            normalized.append({"label": item, "value": _to_camel_case(item)})
+        elif isinstance(item, dict):
+            lbl = str(item.get("label", item.get("name", ""))).strip()
+            val = str(item.get("value", _to_camel_case(lbl))).strip()
+            normalized.append({"label": lbl, "value": val})
+    return {**comp, "values": normalized}
+
+
+def _normalize_component(comp: Any, index: int, seen_keys: set[str]) -> dict[str, Any] | None:
     if not isinstance(comp, dict):
         return None
 
-    comp = dict(comp)  # shallow copy so we don't mutate original
-
-    # Normalise type
+    comp = dict(comp)
     raw_type = str(comp.get("type", "")).strip().lower()
     comp["type"] = _TYPE_ALIASES.get(raw_type, raw_type)
+    ctype = comp["type"]
 
-    # Normalise label
     label = str(comp.get("label", f"Field {index + 1}")).strip() or f"Field {index + 1}"
     comp["label"] = label
 
-    # Normalise key
     raw_key = str(comp.get("key", "")).strip()
     comp["key"] = _normalize_key(raw_key, f"field{index + 1}") if raw_key else _normalize_key(label, f"field{index + 1}")
 
-    # Coerce input bool
+    # De-duplicate key
+    if comp["key"] in seen_keys:
+        comp["key"] = f"{comp['key']}_{index}"
+    seen_keys.add(comp["key"])
+
+    # input flag
     if "input" in comp:
         comp["input"] = _coerce_bool(comp["input"])
     else:
-        comp["input"] = comp["type"] not in ("content", "columns", "panel")
+        comp["input"] = ctype not in _LAYOUT_INPUT_FALSE
 
-    # Coerce hidden / disabled
-    for bool_field in ("hidden", "disabled", "multiple", "wysiwyg", "mask"):
-        if bool_field in comp:
-            comp[bool_field] = _coerce_bool(comp[bool_field])
+    for bf in ("hidden", "disabled", "multiple", "wysiwyg", "mask", "tree", "hideLabel", "collapsible"):
+        if bf in comp:
+            comp[bf] = _coerce_bool(comp[bf])
 
-    # Type-specific normalisation
-    if comp["type"] == "select":
+    # Recursively normalise nested components (panels, containers, fieldsets)
+    for nested_key in ("components",):
+        if isinstance(comp.get(nested_key), list):
+            nested_seen: set[str] = set()
+            comp[nested_key] = [
+                r for i, c in enumerate(comp[nested_key])
+                if (r := _normalize_component(c, i, nested_seen)) is not None
+            ]
+
+    # Recursively normalise columns
+    if ctype == "columns" and isinstance(comp.get("columns"), list):
+        for col in comp["columns"]:
+            if isinstance(col, dict) and isinstance(col.get("components"), list):
+                col_seen: set[str] = set()
+                col["components"] = [
+                    r for i, c in enumerate(col["components"])
+                    if (r := _normalize_component(c, i, col_seen)) is not None
+                ]
+
+    # container defaults
+    if ctype == "container":
+        comp.setdefault("tree", True)
+        comp.setdefault("hideLabel", True)
+
+    # type-specific normalisation
+    if ctype == "select":
         comp = _normalize_select(comp)
-    elif comp["type"] == "radio":
+    elif ctype == "radio":
         comp = _normalize_radio(comp)
-    elif comp["type"] == "button":
+    elif ctype == "button":
         comp.setdefault("action", "submit")
         comp.setdefault("theme", "primary")
+    elif ctype == "file":
+        comp.setdefault("storage", "url")
 
     return comp
 
 
+def _has_submit(components: list) -> bool:
+    for c in components:
+        if isinstance(c, dict):
+            if c.get("type") == "button" and c.get("action") == "submit":
+                return True
+            nested = c.get("components", [])
+            if nested and _has_submit(nested):
+                return True
+            for col in c.get("columns", []):
+                if _has_submit(col.get("components", [])):
+                    return True
+    return False
+
+
 def normalize_raw_schema(raw: Any) -> dict[str, Any]:
-    """
-    Given any dict (or non-dict) from AI JSON parsing, return a normalised
-    dict ready for Pydantic validation.  Never raises — on catastrophic failure
-    it logs and returns a minimal fallback.
-    """
     if not isinstance(raw, dict):
-        logger.warning("AI returned non-dict: %s — using fallback", type(raw).__name__)
+        logger.warning("AI returned non-dict (%s) — using fallback", type(raw).__name__)
         return _minimal_fallback()
 
     raw_components = raw.get("components", [])
     if not isinstance(raw_components, list):
         raw_components = []
 
-    normalized_components: list[dict[str, Any]] = []
-    seen_keys: set[str] = set()
-    for i, comp in enumerate(raw_components):
-        result = _normalize_component(comp, i)
-        if result is None:
-            continue
-        # De-duplicate keys in the normalizer
-        key = result["key"]
-        if key in seen_keys:
-            new_key = f"{key}_{i}"
-            logger.warning("Duplicate key '%s' at index %d — renamed to '%s'.", key, i, new_key)
-            result = {**result, "key": new_key}
-        seen_keys.add(result["key"])
-        normalized_components.append(result)
+    seen: set[str] = set()
+    normalized: list[dict] = [
+        r for i, c in enumerate(raw_components)
+        if (r := _normalize_component(c, i, seen)) is not None
+    ]
 
-    # Ensure there's a submit button
-    has_submit = any(
-        c.get("type") == "button" and c.get("action") == "submit"
-        for c in normalized_components
-    )
-    if not has_submit:
-        normalized_components.append(
-            {
-                "type": "button",
-                "key": "submit",
-                "label": "Submit",
-                "input": True,
-                "action": "submit",
-                "theme": "primary",
-            }
-        )
+    # For wizard/form with panels — ensure submit button exists somewhere
+    display = str(raw.get("display", "form")).lower()
+    if not _has_submit(normalized):
+        submit_btn = {
+            "type": "button", "key": "submit", "label": "Submit",
+            "input": True, "action": "submit", "theme": "primary",
+        }
+        if display == "wizard" and normalized:
+            # add to last panel's components
+            last = normalized[-1]
+            if last.get("type") == "panel":
+                last.setdefault("components", []).append(submit_btn)
+            else:
+                normalized.append(submit_btn)
+        else:
+            normalized.append(submit_btn)
 
+    return {**raw, "display": display, "components": normalized}
+
+
+def _minimal_fallback() -> dict:
     return {
-        **raw,
-        "display": str(raw.get("display", "form")).lower(),
-        "components": normalized_components,
-    }
-
-
-def _minimal_fallback() -> dict[str, Any]:
-    return {
-        "display": "form",
+        "display": "form", "title": "Form",
         "components": [
-            {
-                "type": "textfield",
-                "key": "name",
-                "label": "Name",
-                "input": True,
-                "placeholder": "Enter your name",
-            },
-            {
-                "type": "button",
-                "key": "submit",
-                "label": "Submit",
-                "input": True,
-                "action": "submit",
-                "theme": "primary",
-            },
+            {"type": "panel", "key": "page1", "title": "Details", "input": False, "components": [
+                {"type": "textfield", "key": "name", "label": "Name", "input": True, "placeholder": "Your name"},
+                {"type": "button", "key": "submit", "label": "Submit", "input": True, "action": "submit", "theme": "primary"},
+            ]},
         ],
     }

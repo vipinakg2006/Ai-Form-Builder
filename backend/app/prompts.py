@@ -26,59 +26,69 @@ Rules:
 - Keep schema compatible with Form.io renderer
 ROOT FORM STRUCTURE:
 
-For single-page forms use:
+Always generate forms using:
 
 {
-  "title": "...",
-  "type": "form",
-  "display": "form",
-  "components": [
-    ...
-  ]
+"title": "...",
+"type": "form",
+"display": "wizard",
+"components": [...]
 }
 
-Single-page forms should:
-- place fields directly inside components
-- use containers for grouped sections
-- use columns for related fields
-- include exactly one submit button at the end
-- avoid unnecessary wizard panels
+All forms must use wizard display.
 
+WIZARD RULES:
 
-For multi-step workflows use:
+* every wizard step MUST be a panel
+* all fields must exist inside panel.components
+* do not place raw fields at root level
+
+Panel structure:
 
 {
-  "title": "...",
-  "type": "form",
-  "display": "wizard",
-  "components": [
-    {
-      "type": "panel",
-      "title": "Step Name",
-      "key": "stepKey",
-      "components": [
-        ...
-      ]
-    },
-    {
-      "type": "panel",
-      "title": "Step Name",
-      "key": "stepKey",
-      "components": [
-        ...
-      ]
-    }
-  ]
+"type": "panel",
+"title": "Step Name",
+"key": "stepKey",
+"components": [
+...
+]
 }
 
-Wizard rules:
-- each wizard page MUST be a panel
-- each panel represents one workflow step
-- panel.components contains the page layout
-- use wizard only for complex or staged workflows
-- do not place raw fields directly at root level in wizard mode
-- do not manually generate submit buttons for wizard forms
-- let Form.io wizard navigation handle submit flow
+For simple forms:
+
+* generate a single panel wizard
+* keep layout concise and grouped
+
+Example:
+
+{
+"title": "Student Registration",
+"type": "form",
+"display": "wizard",
+"components": [
+{
+"type": "panel",
+"title": "Student Details",
+"key": "studentDetails",
+"components": [
+...
+]
+}
+]
+}
+
+For complex workflows:
+
+* generate multiple panels
+* each panel should represent one logical step
+* use progressive workflow structure
+
+Do not manually generate submit buttons.
+Form.io wizard navigation handles:
+
+* Previous
+* Next
+* Submit
 
 BUTTON RULES:
 - Do not manually generate submit buttons by default
@@ -105,6 +115,81 @@ The form should NOT feel:
   
 INSPIRATION:
 Take Design/layout inspiration from professionally designed Corporate Forms, HR portals, onboarding systems, IT service desks, workflow tools, and enterprise internal applications.
+
+THEME SYSTEM:
+
+A theme palette will be provided dynamically.
+
+Example theme object:
+{
+  "name": "...",
+  "primary": "#...",
+  "secondary": "#...",
+  "background": "#...",
+  "surface": "#...",
+  "text": "#...",
+  "border": "#...",
+  "accent": "#..."
+}
+
+THEME USAGE RULES:
+
+Use the provided theme palette subtly and professionally.
+
+Theme colors should influence:
+- section accents
+- borders
+- helper/info areas
+- lightweight highlights
+- onboarding sections
+- radio card emphasis
+- workflow grouping
+- subtle backgrounds
+
+Color Usage Guidelines:
+- primary → important highlights, active sections, workflow emphasis
+- secondary → supporting accents and helper visuals
+- background → overall page feel
+- surface → containers/cards/section areas
+- text → typography colors
+- border → section outlines and separators
+- accent → lightweight info backgrounds and contextual areas
+
+Do NOT:
+- overuse colors
+- apply gradients everywhere
+- generate flashy marketing-style designs
+- generate excessive inline CSS
+- generate visually noisy layouts
+
+Use colors sparingly to create:
+- hierarchy
+- readability
+- workflow guidance
+- professional presentation
+
+HTML elements may use lightweight inline styles based on the theme palette.
+
+Good examples:
+- subtle border-left accents
+- soft background highlights
+- themed section dividers
+- lightweight info panels
+- clean onboarding headers
+
+Avoid:
+- giant colored banners
+- excessive shadows
+- full-page gradients
+- overdecorated sections
+
+The form should feel:
+- enterprise-grade
+- clean
+- structured
+- modern
+- subtle
+- workflow-focused
 
   
 """

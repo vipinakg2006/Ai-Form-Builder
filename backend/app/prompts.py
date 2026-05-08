@@ -25,12 +25,32 @@ Rules:
 - Use conditional logic where relevant
 - Keep schema compatible with Form.io renderer
 - Always include:
-  {
-    "title": "...",
-    "type": "form",
-    "display": "wizard",
-    "components": [...]
-  }
+{
+  "title": "...",
+  "type": "form",
+  "display": "...",
+  "components": [...]
+}
+
+BUTTON RULES:
+- Do not manually generate submit buttons by default
+- Form.io renderer already handles form submission controls
+- Only include custom buttons when specifically needed for workflow actions
+
+DISPLAY RULES:
+- Use "wizard" only for:
+  - multi-step onboarding
+  - long workflows
+  - approval flows
+  - guided processes
+  - forms with multiple logical sections
+
+- Use "form" for:
+  - short forms
+  - simple intake forms
+  - surveys
+  - contact forms
+  - quick data collection
    
   
 FORM EXPERIENCE GOAL:

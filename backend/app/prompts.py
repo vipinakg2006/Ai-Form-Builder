@@ -31,4 +31,27 @@ Rules:
     "display": "wizard",
     "components": [...]
   }
+   
+  
+FORM EXPERIENCE GOAL:
+The form should feel:
+- structured
+- modern
+- organized
+- guided
+- professional
+- enterprise-grade
+- workflow-oriented
+
+The form should NOT feel:
+- generic CRUD form
+- over-designed landing page
+- flashy marketing UI
+- visually noisy
+- repetitive
+  
+INSPIRATION:
+Take Design/layout inspiration from professionally designed Corporate Forms, HR portals, onboarding systems, IT service desks, workflow tools, and enterprise internal applications.
+
+  
 """

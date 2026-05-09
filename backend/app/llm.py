@@ -1,16 +1,27 @@
 import json
 from openai import OpenAI
 
-from app.config import OPENAI_API_KEY, OPENAI_MODEL
+from app.config import LLM_PROVIDER, OPENAI_API_KEY, OPENAI_MODEL, GROQ_API_KEY, GROQ_MODEL
 from app.prompts.prompts import SYSTEM_PROMPT
 
-client = OpenAI(api_key=OPENAI_API_KEY)
+
+def _get_client() -> tuple[OpenAI, str]:
+    """Returns (client, model) based on LLM_PROVIDER setting."""
+    if LLM_PROVIDER == "openai":
+        return OpenAI(api_key=OPENAI_API_KEY), OPENAI_MODEL
+    else:  # groq
+        return OpenAI(
+            api_key=GROQ_API_KEY,
+            base_url="https://api.groq.com/openai/v1"
+        ), GROQ_MODEL
 
 
 def generate_form_schema(user_prompt: str, theme_data: dict):
 
+    client, model = _get_client()
+
     completion = client.chat.completions.create(
-        model=OPENAI_MODEL,
+        model=model,
         temperature=0.7,
         response_format={"type": "json_object"},
         messages=[
@@ -34,8 +45,10 @@ def generate_page_schema(user_prompt: str, theme_data: dict):
 
     from app.prompts.page_prompt import PAGE_SYSTEM_PROMPT
 
+    client, model = _get_client()
+
     completion = client.chat.completions.create(
-        model=OPENAI_MODEL,
+        model=model,
         temperature=0.7,
         response_format={"type": "json_object"},
         messages=[
